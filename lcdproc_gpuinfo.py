@@ -16,7 +16,7 @@ except Exception:
 HOST = 'localhost'
 PORT = 13666
 
-# ---------- LCDproc-Helfer ----------
+# ---------- LCDproc Helpers ----------
 
 def send_command(sock, command: str) -> None:
     sock.sendall((command + "\n").encode("utf-8"))
@@ -47,7 +47,7 @@ def setup_screen(sock) -> None:
     send_command(sock, "widget_add sysinfo vram_usage hbar")
     send_command(sock, "widget_set sysinfo vram_usage 1 5 0")
 
-# ---------- GPU-Ermittlung ----------
+# ---------- GPU Detection ----------
 
 AMD_PCI_VENDOR = "0x1002"
 NVIDIA_PCI_VENDOR = "0x10de"
@@ -58,7 +58,7 @@ class GpuReading:
         self.percent = max(0, min(100, int(percent)))
         self.vram_used_mb = max(0.0, float(vram_used_mb))
         self.vram_total_mb = max(0.0, float(vram_total_mb))
-        self.backend = backend  # "amdgpu" oder "gputil"
+        self.backend = backend  # "amdgpu" or "gputil"
         self.name = name
 
 def _read_int(path: str) -> int | None:
@@ -89,18 +89,18 @@ def find_amd_cards() -> list[dict]:
     return cards
 
 def read_amd_gpu() -> GpuReading | None:
-    """Liest die erste AMD-GPU aus dem Sysfs und liefert Auslastung + VRAM."""
+    """Reads the first AMD GPU from sysfs and returns utilization + VRAM."""
     cards = find_amd_cards()
     if not cards:
         return None
 
     dev = cards[0]["device_path"]
-    # Pfade (Bytes bzw. Prozent)
+    # Paths (bytes or percent)
     busy = _read_int(os.path.join(dev, "gpu_busy_percent"))
     vram_total_b = _read_int(os.path.join(dev, "mem_info_vram_total"))
     vram_used_b  = _read_int(os.path.join(dev, "mem_info_vram_used"))
 
-    # Manche Systeme exposen 'mem_info_vram_used' nicht; dann heuristisch 0
+    # Some systems don't expose 'mem_info_vram_used'; use heuristic 0 then
     if busy is None or vram_total_b is None or vram_total_b == 0:
         return None
 
@@ -110,7 +110,7 @@ def read_amd_gpu() -> GpuReading | None:
     vram_total_mb = vram_total_b / (1024 * 1024)
     vram_used_mb  = vram_used_b  / (1024 * 1024)
 
-    # Optional: Name ermitteln (PCI Produkt-ID + Subsystem), falls verfügbar
+    # Optional: Get name (PCI product ID + subsystem) if available
     name = _read_str(os.path.join(dev, "product_name")) or "AMD GPU"
 
     return GpuReading(
@@ -138,11 +138,11 @@ def read_nvidia_gpu_via_gputil() -> GpuReading | None:
         return None
 
 def get_gpu_reading() -> GpuReading | None:
-    # Bevorzugt AMD über Sysfs
+    # Prefer AMD via sysfs
     reading = read_amd_gpu()
     if reading:
         return reading
-    # Fallback: NVIDIA über GPUtil (falls installiert)
+    # Fallback: NVIDIA via GPUtil (if installed)
     return read_nvidia_gpu_via_gputil()
 
 # ---------- Hauptlogik ----------
