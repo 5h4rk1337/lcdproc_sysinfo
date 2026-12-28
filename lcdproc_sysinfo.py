@@ -3,11 +3,121 @@
 import socket
 import psutil
 import select
-import sys
+import glob
+import os
 import time
 from datetime import datetime
 
-from lcdproc_gpuinfo import get_gpu_reading
+try:
+    import GPUtil
+except Exception:
+    GPUtil = None
+
+AMD_PCI_VENDOR = "0x1002"
+
+
+class GpuReading:
+    __slots__ = ("percent", "vram_used_mb", "vram_total_mb", "temperature_c", "backend", "name")
+
+    def __init__(self, percent, vram_used_mb, vram_total_mb, backend, name, temperature_c=None):
+        self.percent = max(0, min(100, int(percent)))
+        self.vram_used_mb = max(0.0, float(vram_used_mb))
+        self.vram_total_mb = max(0.0, float(vram_total_mb))
+        self.temperature_c = temperature_c
+        self.backend = backend
+        self.name = name
+
+
+def read_int(path):
+    try:
+        with open(path, "r") as file:
+            return int(file.read().strip())
+    except Exception:
+        return None
+
+
+def read_text(path):
+    try:
+        with open(path, "r") as file:
+            return file.read().strip()
+    except Exception:
+        return None
+
+
+def find_amd_cards():
+    cards = []
+    for vendor_file in glob.glob("/sys/class/drm/card*/device/vendor"):
+        if read_text(vendor_file) == AMD_PCI_VENDOR:
+            device_path = os.path.dirname(vendor_file)
+            cards.append({
+                "card": os.path.basename(os.path.dirname(device_path)),
+                "device_path": device_path,
+            })
+    return cards
+
+
+def read_amd_gpu():
+    cards = find_amd_cards()
+    if not cards:
+        return None
+
+    device_path = cards[0]["device_path"]
+    busy = read_int(os.path.join(device_path, "gpu_busy_percent"))
+    vram_total_bytes = read_int(os.path.join(device_path, "mem_info_vram_total"))
+    vram_used_bytes = read_int(os.path.join(device_path, "mem_info_vram_used"))
+
+    if busy is None or vram_total_bytes is None or vram_total_bytes == 0:
+        return None
+
+    temperature_c = None
+    temperature_paths = glob.glob(os.path.join(device_path, "hwmon", "hwmon*", "temp*_input"))
+    for temperature_path in sorted(temperature_paths):
+        temperature_milli_c = read_int(temperature_path)
+        if temperature_milli_c is not None:
+            temperature_c = temperature_milli_c / 1000.0
+            break
+
+    return GpuReading(
+        percent=busy,
+        vram_used_mb=(vram_used_bytes or 0) / (1024 * 1024),
+        vram_total_mb=vram_total_bytes / (1024 * 1024),
+        backend="amdgpu",
+        name=read_text(os.path.join(device_path, "product_name")) or "AMD GPU",
+        temperature_c=temperature_c,
+    )
+
+
+def read_nvidia_gpu_via_gputil():
+    if GPUtil is None:
+        return None
+    try:
+        gpus = GPUtil.getGPUs()
+        if not gpus:
+            return None
+
+        gpu = gpus[0]
+        try:
+            temperature_c = float(gpu.temperature)
+        except (AttributeError, TypeError, ValueError):
+            temperature_c = None
+
+        return GpuReading(
+            percent=int(gpu.load * 100),
+            vram_used_mb=float(gpu.memoryUsed),
+            vram_total_mb=float(gpu.memoryTotal),
+            backend="gputil",
+            name=getattr(gpu, "name", "NVIDIA GPU"),
+            temperature_c=temperature_c,
+        )
+    except Exception:
+        return None
+
+
+def get_gpu_reading():
+    reading = read_amd_gpu()
+    if reading is not None:
+        return reading
+    return read_nvidia_gpu_via_gputil()
 
 HOST = 'localhost'
 PORT = 13666
@@ -18,7 +128,6 @@ receive_buffer = ""
 
 def send_command(command):
     "Sends a command to the LCDproc server and prints debug information."
-    # print(f"Sending: {command}") # Debug
     lcd_socket.sendall((command + "\n").encode("utf-8"))
 
 def setup_screen():
@@ -159,7 +268,6 @@ def process_key_events():
         fields = line.strip().split()
         if len(fields) >= 2 and fields[0].lower() == "key":
             key_name = fields[1]
-            # print(f"LCDproc key: {key_name}", file=sys.stderr, flush=True)
             if key_name.lower() in ("up", "down"):
                 active_view = "gpu" if active_view == "cpu" else "cpu"
                 update_status_values()
