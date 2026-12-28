@@ -18,3 +18,37 @@ The applet reserves `Up` and `Down` through the LCDproc `key_add` command. The G
 - For NVIDIA fallback: optional `GPUtil`
 
 AMD GPUs are read directly from `/sys/class/drm`; NVIDIA GPUs use `GPUtil` when available.
+
+## Installation
+
+Clone the repository and install the Python dependency:
+
+```bash
+git clone https://github.com/5h4rk1337/lcdproc_sysinfo.git
+cd lcdproc_sysinfo
+python3 -m pip install --user psutil
+```
+
+Install LCDproc using the package manager of your Linux distribution. The G15 LCDd section must use the following key mappings:
+
+```ini
+[g15]
+KeyMap_C=Up
+KeyMap_D=Down
+```
+
+Make sure `LCDd.conf` enables the `g15` driver:
+
+```ini
+Driver=g15
+```
+If the g15 driver is missing, take a look at this issue: https://github.com/lcdproc/lcdproc/issues/208
+
+Start LCDd and then run the applet:
+
+```bash
+LCDd -c /usr/local/etc/LCDd.conf -f
+./lcdproc_sysinfo.py
+```
+
+Keep LCDd running while the applet is active.
