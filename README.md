@@ -21,12 +21,24 @@ AMD GPUs are read directly from `/sys/class/drm`; NVIDIA GPUs use `GPUtil` when 
 
 ## Installation
 
-Clone the repository and install the Python dependency:
+Clone the repository and install the Python dependencies:
 
 ```bash
 git clone https://github.com/5h4rk1337/lcdproc_sysinfo.git
 cd lcdproc_sysinfo
 python3 -m pip install --user psutil
+```
+
+Alternatively, install the dependencies listed in `requirements.txt`:
+
+```bash
+python3 -m pip install --user -r requirements.txt
+```
+
+`GPUtil` is optional and commented out in `requirements.txt`. Install it separately only if you need the NVIDIA GPU fallback:
+
+```bash
+python3 -m pip install --user GPUtil
 ```
 
 Install LCDproc using the package manager of your Linux distribution. The G15 LCDd section must use the following key mappings:
