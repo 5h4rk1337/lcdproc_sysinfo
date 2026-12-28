@@ -1,0 +1,12 @@
+[Unit]
+Description=lcdproc Client
+Requires=LCDd.service
+After=LCDd.service
+
+[Service]
+ExecStart=/bin/python3 /opt/lcdproc_sysinfo/lcdproc_sysinfo.py
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=LCDd.service
